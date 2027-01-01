@@ -4,6 +4,65 @@ All notable changes to the memory-gc plugin are documented in this file. The for
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the plugin adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2027-01-02
+
+### Added
+
+- Optional `index_bytes=` key in `<memory-dir>/gc-config.txt` sets the whole-file byte
+  threshold of lint check 6, for an index that stays over 20000 bytes although its lines are
+  already faithful keyword hooks. With the key absent the threshold is unchanged (20000). The
+  maximum is 24000, because Claude Code loads only the first 25KB or 200 lines of `MEMORY.md`:
+  a higher value is rounded down to 24000 and reported
+  ([#22](https://github.com/tatsuya6502/cc-skills/issues/22)).
+- Eval cases for the byte threshold (default, raised, and above the maximum), staged via a new
+  `--oversize` flag to `fixture-setup.sh`; until now no eval exercised this check.
+- Changelog entries for 1.1.0 and 1.2.0, which were released without one
+  ([#21](https://github.com/tatsuya6502/cc-skills/issues/21)).
+
+### Changed
+
+- The whole-file byte finding now names the limit that applied, whether it came from
+  `gc-config.txt`, and the harness's 25KB / 200-line cutoff.
+- SKILL.md tells the triage when to propose `index_bytes=` instead of shaving trigger words,
+  and that raising it buys headroom rather than fixing an index that keeps growing.
+
+## [1.2.0] - 2026-10-10
+
+### Added
+
+- Two optional size keys in `<memory-dir>/gc-config.txt`: `bundle_cap=` (default 300, the
+  character cap for `(bundle)` Durable lines) and `durable_budget=` (default 45, the Durable
+  entry budget). With a key absent, or set to anything but a positive integer of at most 9
+  digits, the default applies
+  ([#18](https://github.com/tatsuya6502/cc-skills/issues/18)).
+- Eval case covering the configured sizes (`bundle-cap-config`); `fixture-setup.sh` accepts
+  arbitrary `key=value` config entries.
+
+### Changed
+
+- SKILL.md now separates two kinds of over-cap bundle line: one that has become a copy of its
+  body is rewritten as a keyword hook, while one that already is a keyword hook is answered by
+  raising `bundle_cap=` rather than by dropping trigger words.
+
+## [1.1.0] - 2026-10-10
+
+### Changed
+
+- `(bundle)` Durable lines are no longer exempt from the line-length check: they get their own
+  300-character cap and their own finding, so lines that used to pass may now be flagged. A
+  bundle line is meant to be a keyword list, not a compressed copy of the bodies; identifiers
+  that are themselves trigger words stay
+  ([#13](https://github.com/tatsuya6502/cc-skills/issues/13)).
+- The whole-file byte threshold (still 20000) is now a primary size signal next to the
+  per-section budgets, and its finding points at the overlong lines.
+- SKILL.md records a re-verification that recall reads only `MEMORY.md`, and warns against
+  moving trigger words into a memory's `description:`.
+
+### Fixed
+
+- Index-line length is counted in characters even when no UTF-8 locale is installed;
+  previously non-ASCII lines within the cap could be flagged.
+
 ## [1.0.2] - 2026-09-06
 
 ### Fixed

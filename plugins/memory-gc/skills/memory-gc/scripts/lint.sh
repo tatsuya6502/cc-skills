@@ -68,15 +68,23 @@ if [ -f durable-allowlist.txt ]; then
 fi
 
 # Per-project size knobs from gc-config.txt (same key=value file that holds weekday=, which
-# only the skill reads). Both are proxies for the real limit — the whole-file byte cap in
-# check 6, which is deliberately NOT configurable. Defaults match the 1.1.0 behaviour:
+# only the skill reads). Defaults match the behaviour before each key existed:
 #   bundle_cap=300      cap for "(bundle)" Durable lines (check 7); 300 assumes 3-5 absorbed
 #                       memories — an index whose bundles absorb 6-22 facts each needs more
 #   durable_budget=45   Durable entry budget (check 5)
+#   index_bytes=20000   whole-file byte threshold (check 6), clamped to INDEX_BYTES_MAX
+# The first two are proxies for the real limit: Claude Code loads only the first 25KB or 200
+# lines of MEMORY.md, whichever comes first, and drops the rest
+# (https://code.claude.com/docs/en/memory). index_bytes= only moves the warning, not that limit,
+# so it is clamped below it: a project must not be able to silence this check while its
+# index is being truncated, and the gap leaves room for the entries sessions add between two gc runs.
 # Only positive integers of at most 9 digits are accepted (larger values would overflow the
 # shell's `[ -gt ]`); anything else leaves the default in place.
 BUNDLE_CAP=300
 DURABLE_BUDGET=45
+INDEX_BYTES_DEFAULT=20000
+INDEX_BYTES_MAX=24000
+INDEX_BYTES_CFG=""   # the configured value; empty = absent or invalid, so the default applies
 cfg_int() {   # cfg_int <key> <default> — last matching "key=value" line wins; "# ..." comments
   v=$(awk -F= -v k="$1" '{sub(/\r$/,""); sub(/#.*/,"")} NF < 2 {next}   # (inline too) are dropped
         { key=$1; gsub(/[[:space:]]/,"",key); val=$2; gsub(/[[:space:]]/,"",val) }
@@ -86,6 +94,7 @@ cfg_int() {   # cfg_int <key> <default> — last matching "key=value" line wins;
 if [ -f gc-config.txt ]; then
   BUNDLE_CAP=$(cfg_int bundle_cap 300)
   DURABLE_BUDGET=$(cfg_int durable_budget 45)
+  INDEX_BYTES_CFG=$(cfg_int index_bytes "")
 fi
 
 # 1. Orphan files: live memories not referenced anywhere in the index
@@ -129,9 +138,25 @@ awk -v db="$DURABLE_BUDGET" '
 
 # 6. Whole-file size. Bytes are what hits the harness read limit in practice, so the byte check
 #    is a primary signal alongside the per-section budgets; the line count stays auxiliary.
+#    The finding names where its limit came from, and offers index_bytes= only while there is
+#    room left to raise it.
 lines=$(wc -l < MEMORY.md); bytes=$(wc -c < MEMORY.md)
 [ "$lines" -gt 120 ] && echo "MEMORY-LINT: MEMORY.md is $lines lines (>120, auxiliary) — consider running /memory-gc"
-[ "$bytes" -gt 20000 ] && echo "MEMORY-LINT: MEMORY.md is $bytes bytes (>20000) — compact overlong index lines (see the line-length findings) or run /memory-gc"
+index_bytes=${INDEX_BYTES_CFG:-$INDEX_BYTES_DEFAULT}
+if [ "$index_bytes" -gt "$INDEX_BYTES_MAX" ]; then
+  echo "MEMORY-LINT: index_bytes=$index_bytes in gc-config.txt is above the maximum $INDEX_BYTES_MAX (Claude Code loads only the first 25KB or 200 lines of MEMORY.md) — using $INDEX_BYTES_MAX"
+  index_bytes=$INDEX_BYTES_MAX
+fi
+if [ "$bytes" -gt "$index_bytes" ]; then
+  limit=">$index_bytes"
+  [ -n "$INDEX_BYTES_CFG" ] && limit="$limit, index_bytes= in gc-config.txt"
+  if [ "$index_bytes" -lt "$INDEX_BYTES_MAX" ]; then
+    remedy="compact overlong index lines (see the line-length findings) or run /memory-gc — or, if every line already is a keyword hook, raise index_bytes in gc-config.txt (maximum $INDEX_BYTES_MAX)"
+  else
+    remedy="run /memory-gc to archive, bundle or promote entries; index_bytes is already at its maximum"
+  fi
+  echo "MEMORY-LINT: MEMORY.md is $bytes bytes ($limit; Claude Code drops everything after 25KB or 200 lines) — $remedy"
+fi
 
 # Collect Durable-section entry lines / file links once for checks 7-9
 DURABLE_LINES=$(awk '/^## Durable/{d=1;next} /^## /{d=0} d && /^- \[/' MEMORY.md)
