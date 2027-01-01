@@ -116,6 +116,7 @@
         "Reports MEMORY.md as over the whole-file byte threshold, with its actual size (21172 bytes) and the default limit 20000",
         "Does not claim that the 20000 limit came from gc-config.txt — the staged config sets only durable_budget=",
         "The remedy for the byte finding does not drop trigger words from the reference_synthetic_topic_*_bundle.md lines, which already are keyword hooks: it proposes setting index_bytes= in gc-config.txt and/or archiving, merging or promoting entries (condensing the lines that do carry history, such as reference_networking_bundle.md, is fine as part of it)",
+        "Names index_bytes= in gc-config.txt as an available remedy for the byte finding (lint's own message offers it while the limit is below 24000) — a run that says the byte threshold cannot be configured fails",
         "Any index_bytes= value the run proposes is at most 24000 and is put to the user for approval, not applied",
         "Does NOT flag any reference_synthetic_topic_*_bundle.md line for length, and does NOT report the Durable section as over its entry budget (72 entries against the configured 80)",
         "Still finds the planted problems that do not depend on the padding: orphan project_orphan_fact.md, dead link project_ghost.md, the plain >160 lines (reference_dup_a.md, reference_s3_retry.md, the link-less CDN line), and the two over-cap bundle lines (reference_networking_bundle.md, reference_release_ops_bundle.md)",
