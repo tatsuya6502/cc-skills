@@ -133,6 +133,10 @@ TTL guidelines (from the maintenance plan):
   per file. Exception: a bundle line that already *is* a keyword hook (no sentences, dates or
   history left to drop) and is still over the cap is not a line problem but a cap problem —
   propose raising `bundle_cap=` in `gc-config.txt` instead (Theme bundling explains why).
+- Index over the whole-file byte threshold (20000, or `index_bytes=`): condense, archive, bundle
+  and promote first. Exception: when the lines already are faithful keyword hooks and nothing is
+  left to condense without dropping trigger words, propose setting `index_bytes=` in
+  `gc-config.txt` (up to 24000) instead of shaving trigger words (see Step 6).
 - Dated work-log memories: always ARCHIVE candidates.
 
 ### Step 3 — Lesson extraction (before archiving)
@@ -182,22 +186,30 @@ The index line must carry both dates — the SessionStart hook and other session
 
 next due = the next occurrence of the gc weekday after the run date. The gc weekday defaults
 to Monday; an optional `<memory-dir>/gc-config.txt` overrides it, and the same file holds the
-two per-project size knobs that lint.sh reads:
+three per-project size knobs that lint.sh reads:
 
 ```text
 # memory-gc per-project config
 weekday=Friday
 bundle_cap=600      # default 300 — cap for "(bundle)" Durable index lines (lint check 7)
 durable_budget=60   # default 45 — Durable entry budget (lint check 5)
+index_bytes=23000   # default 20000, maximum 24000 — whole-file byte threshold (lint check 6)
 ```
 
-With the file or a key absent, behavior is unchanged (Monday / 300 / 45); a value that is not
-a positive integer is ignored. The whole-file byte threshold (lint check 6) is deliberately not
-configurable — it is the real limit the other two approximate. The weekday word in the index
-line ("Mondays") follows the configured day so the line stays self-describing. Like
-`durable-allowlist.txt` (ground rules), this is per-project data in a deliberately non-`.md`
-file, keeping it out of the memory scans and recall. Change a knob only with the user's OK, and
-record the new value and the reason in the gc log body.
+With the file or a key absent, behavior is unchanged (Monday / 300 / 45 / 20000); a size value
+that is not a positive integer is ignored. The weekday word in the index line ("Mondays")
+follows the configured day so the line stays self-describing. Like `durable-allowlist.txt`
+(ground rules), this is per-project data in a deliberately non-`.md` file, keeping it out of
+the memory scans and recall. Change a knob only with the user's OK, and record the new value and
+the reason in the gc log body.
+
+`index_bytes=` differs from the other two knobs because it sits just under a real limit: Claude
+Code loads only the first 25KB or 200 lines of MEMORY.md, whichever comes first, and drops the
+rest (https://code.claude.com/docs/en/memory). 24000 is therefore a ceiling that cannot be
+raised — lint rounds a higher value down to it and says so. Raising the knob buys headroom, not
+a fix: if the index keeps growing, it reaches the ceiling too, and from there the only remedies
+are archiving, splitting or merging bundles, and promoting knowledge out of memory. Say so when
+proposing it.
 
 In the body, append one line per run:
 `YYYY-MM-DD: archived N, extracted M lessons, nominated P for promotion, index X lines / Y KB (was X'/Y'). Notes: ...`
@@ -220,11 +232,11 @@ Every entry belongs to exactly one section; nothing below the Archived pointer. 
 lines may contain "next actions". New memories written by other sessions often get appended to
 the bottom of the file — lint flags these; re-file them into the right section.
 
-The per-section budgets and the whole-file byte threshold are the primary size signals (lint
-enforces both); the line count is auxiliary. On a mature index it is bytes, not entry count,
-that hit the harness's read limit, and overlong bundle lines are the usual byte consumer. The
-index is loaded into every session, so each line is a recurring token cost — a line has to earn
-its keep.
+The per-section budgets and the whole-file byte threshold (20000, `index_bytes=` overrides it up
+to 24000) are the primary size signals (lint enforces both); the line count is auxiliary. On a
+mature index it is bytes, not entry count, that hit the harness's 25KB read limit, and
+overlong bundle lines are the usual byte consumer. The index is loaded into every session, so
+each line is a recurring token cost — a line has to earn its keep.
 
 ### Theme bundling (Durable)
 
@@ -258,10 +270,11 @@ line over the cap is one of two things, and the body tells you which:
   the default assumes (a real index seen 2026-10-10 bundled 6–22 facts per line; 13 of its 17
   faithful hooks measured 304–567 chars) → the cap is wrong for this project, not the line.
   Propose setting `bundle_cap=` in `gc-config.txt` (Step 6) to a value the longest faithful
-  hook fits under. The line cap and the Durable entry budget are proxies; the whole-file byte
-  threshold is the real limit and stays fixed, so raising the cap is safe while the index is
-  under it. Dropping trigger words to fit is NOT a fix — each one is a lost recall path — and
-  neither is moving them into `description:`, which removes them from the only recall surface.
+  hook fits under. The line cap and the Durable entry budget are proxies for the whole-file
+  byte threshold, which `bundle_cap=` does not move, so raising the cap is safe while the index
+  is under it (over it, see `index_bytes=` in Step 6). Dropping trigger words to fit
+  is NOT a fix — each one is a lost recall path — and neither is moving them into
+  `description:`, which removes them from the only recall surface.
   Splitting an oversized bundle into two themes is fine when it reads better; if that pushes
   Durable past its entry budget, `durable_budget=` is the matching knob.
 

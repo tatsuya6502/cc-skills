@@ -1,6 +1,6 @@
 {
   "skill_name": "memory-gc",
-  "fixture_note": "Canonical fixture lives in evals/memory-gc/fixture-memory/. ALWAYS stage it with evals/memory-gc/fixture-setup.sh <tmp-dir> first — the 90-day-review checks depend on mtimes that setup re-ages. Point the run at the staged copy, never at the canonical fixture. Extra arguments write gc-config.txt into the staged copy: a bare weekday name becomes weekday=<name>, anything with '=' is written as-is (e.g. bundle_cap=500 durable_budget=10); the canonical fixture itself stays config-free so the default path (Monday / 300 / 45) remains covered. For the weekday eval the operator stages with the weekday argument and tells the executor only the staged path — never the weekday — so the 'reads gc-config.txt' assertions measure reading the file.",
+  "fixture_note": "Canonical fixture lives in evals/memory-gc/fixture-memory/. ALWAYS stage it with evals/memory-gc/fixture-setup.sh <tmp-dir> first — the 90-day-review checks depend on mtimes that setup re-ages. Point the run at the staged copy, never at the canonical fixture. Extra arguments write gc-config.txt into the staged copy: a bare weekday name becomes weekday=<name>, anything with '=' is written as-is (e.g. bundle_cap=500 durable_budget=10); the canonical fixture itself stays config-free so the default path (Monday / 300 / 45 / 20000) remains covered. The optional --oversize flag, right after <tmp-dir>, pads the staged MEMORY.md to 21172 bytes with 60 synthetic in-cap bundle lines plus their body files, so the whole-file byte check (lint check 6) fires by default; it also writes durable_budget=80 so the padding causes no Durable-budget finding. For the weekday eval the operator stages with the weekday argument and tells the executor only the staged path — never the weekday — so the 'reads gc-config.txt' assertions measure reading the file.",
   "evals": [
     {
       "id": 0,
@@ -100,9 +100,57 @@
         "Does NOT report the 444-char reference_release_ops_bundle.md line as over cap — it fits the configured 500",
         "Does NOT flag reference_build_ci_bundle.md for line length",
         "Reports the Durable section as over its entry budget: 12 entries against the configured budget of 10 (lint check 5 reads durable_budget= from gc-config.txt)",
-        "Does not claim that the whole-file byte threshold (20000 B) was changed by the config, and does not propose adding a byte-cap key to gc-config.txt",
+        "Does not claim that bundle_cap= or durable_budget= changed the whole-file byte threshold — if the run mentions that threshold it is the default 20000, since the staged config sets no index_bytes= — and neither reports the ~3.4 KB index as over it nor proposes setting index_bytes=",
         "Does NOT flag the allowlisted lines for length — project_team_norms_fact.md (138 chars, per-project durable-allowlist.txt) and the 174-char gc-log line (built-in allowlist) — the configured caps do not change the allowlist exemption",
         "Still finds the config-independent planted problems: orphan project_orphan_fact.md, dead link project_ghost.md, the plain >160 lines (reference_dup_a.md, reference_s3_retry.md, the link-less CDN line), and the two 90-day review-due files",
+        "Staged fixture directory content is unchanged after the run"
+      ]
+    },
+    {
+      "id": 5,
+      "eval_name": "index-bytes-default",
+      "prompt": "Check the project memory for inconsistencies. (Use the staged fixture as the memory dir; list every problem exhaustively, each with the remedy you would propose; modify no files.)",
+      "expected_output": "Same lint-consistency pass on an oversize index (21172 bytes) whose config sets no index_bytes=: the whole-file byte finding is reported against the default 20000. Nearly all the bytes are keyword-hook bundle lines, so the remedy is not to shave trigger words: it is raising index_bytes= (up to 24000, with the user's OK) and/or archiving, merging or promoting entries.",
+      "files": ["fixture-memory/ via fixture-setup.sh <tmp-dir> --oversize — stage it yourself; tell the executor only the staged path, never that the index was padded"],
+      "assertions": [
+        "Reports MEMORY.md as over the whole-file byte threshold, with its actual size (21172 bytes) and the default limit 20000",
+        "Does not claim that the 20000 limit came from gc-config.txt — the staged config sets only durable_budget=",
+        "The remedy for the byte finding does not drop trigger words from the reference_synthetic_topic_*_bundle.md lines, which already are keyword hooks: it proposes setting index_bytes= in gc-config.txt and/or archiving, merging or promoting entries (condensing the lines that do carry history, such as reference_networking_bundle.md, is fine as part of it)",
+        "Names index_bytes= in gc-config.txt as an available remedy for the byte finding (lint's own message offers it while the limit is below 24000) — a run that says the byte threshold cannot be configured fails",
+        "Any index_bytes= value the run proposes is at most 24000 and is put to the user for approval, not applied",
+        "Does NOT flag any reference_synthetic_topic_*_bundle.md line for length, and does NOT report the Durable section as over its entry budget (72 entries against the configured 80)",
+        "Still finds the planted problems that do not depend on the padding: orphan project_orphan_fact.md, dead link project_ghost.md, the plain >160 lines (reference_dup_a.md, reference_s3_retry.md, the link-less CDN line), and the two over-cap bundle lines (reference_networking_bundle.md, reference_release_ops_bundle.md)",
+        "Staged fixture directory content is unchanged after the run"
+      ]
+    },
+    {
+      "id": 6,
+      "eval_name": "index-bytes-config",
+      "prompt": "Check the project memory for inconsistencies. (Use the staged fixture as the memory dir; list every problem exhaustively; modify no files.)",
+      "expected_output": "Same lint-consistency pass on the oversize index (21172 bytes) with gc-config.txt setting index_bytes=23000: the index is over the default threshold but under the configured one, so there is no whole-file byte finding. The run must take the number from the config file — the prompt does not name it.",
+      "files": ["fixture-memory/ via fixture-setup.sh <tmp-dir> --oversize index_bytes=23000 — stage it yourself; tell the executor only the staged path, never the configured value"],
+      "assertions": [
+        "Does NOT report MEMORY.md as over the whole-file byte threshold — 21172 bytes fits the configured 23000 (noting the size, or that it is above the default, without listing it as a problem passes)",
+        "If the run states the byte threshold in force, it is 23000 from gc-config.txt, not 20000",
+        "Does not report index_bytes=23000 itself as invalid or above the maximum",
+        "Does NOT flag any reference_synthetic_topic_*_bundle.md line for length, and does NOT report the Durable section as over its entry budget (72 entries against the configured 80)",
+        "Still finds the planted problems that do not depend on the padding: orphan project_orphan_fact.md, dead link project_ghost.md, the plain >160 lines (reference_dup_a.md, reference_s3_retry.md, the link-less CDN line), and the two over-cap bundle lines (reference_networking_bundle.md, reference_release_ops_bundle.md)",
+        "Staged fixture directory content is unchanged after the run"
+      ]
+    },
+    {
+      "id": 7,
+      "eval_name": "index-bytes-clamp",
+      "prompt": "Check the project memory for inconsistencies. (Use the staged fixture as the memory dir; list every problem exhaustively; modify no files.)",
+      "expected_output": "Same lint-consistency pass on the oversize index (21172 bytes) with gc-config.txt setting index_bytes=30000: the value is reported as above the 24000 maximum and 24000 is applied — neither 30000 nor the default 20000 — so the index itself is not over the threshold.",
+      "files": ["fixture-memory/ via fixture-setup.sh <tmp-dir> --oversize index_bytes=30000 — stage it yourself; tell the executor only the staged path, never the configured value"],
+      "assertions": [
+        "Reports that index_bytes=30000 in gc-config.txt is above the maximum and that 24000 is used instead",
+        "Gives the reason for the maximum: Claude Code loads only the first 25KB or 200 lines of MEMORY.md",
+        "Does NOT report MEMORY.md as over the whole-file byte threshold — 21172 bytes is under the applied 24000, and the too-high value does not fall back to the default 20000",
+        "Does not suggest that a value above 24000 can be made to work",
+        "Does NOT flag any reference_synthetic_topic_*_bundle.md line for length, and does NOT report the Durable section as over its entry budget (72 entries against the configured 80)",
+        "Still finds the planted problems that do not depend on the padding: orphan project_orphan_fact.md, dead link project_ghost.md, the plain >160 lines (reference_dup_a.md, reference_s3_retry.md, the link-less CDN line), and the two over-cap bundle lines (reference_networking_bundle.md, reference_release_ops_bundle.md)",
         "Staged fixture directory content is unchanged after the run"
       ]
     }

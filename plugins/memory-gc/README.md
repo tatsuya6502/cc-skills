@@ -16,6 +16,7 @@ A weekly "gardening" pass over the project memory:
 
 1. **Lint** — mechanical consistency checks (`scripts/lint.sh`): dead/orphan index links,
    per-section entry budgets, overlong Durable lines (160 chars; 300 for `(bundle)` lines, configurable),
+   whole-file size (20000 bytes, configurable up to 24000),
    work-log memories parked in Durable,
    90-day review-due bodies, overdue gc runs and ⏰ reminders.
 2. **Triage** — every index entry is classified (ARCHIVE / MOVE / MERGE / UPDATE / PROMOTE /
@@ -61,21 +62,26 @@ your team or its processes work. `lint.sh` itself only knows the universal
 `project_memory_gc_log.md` default.
 
 `<memory-dir>/gc-config.txt` (optional) moves the weekly gc off its default Monday and sizes
-two lint checks for your index:
+three lint checks for your index:
 
 ```text
 # memory-gc per-project config
 weekday=Friday
 bundle_cap=600      # default 300 — cap for "(bundle)" Durable index lines
 durable_budget=60   # default 45 — Durable entry budget
+index_bytes=23000   # default 20000, maximum 24000 — whole-file byte threshold
 ```
 
-With the file or a key absent, the defaults apply (Monday / 300 / 45). A gc run writes
+With the file or a key absent, the defaults apply (Monday / 300 / 45 / 20000). A gc run writes
 `next due` as the next occurrence of the configured day and names that day in the gc-log
 index line. Raise `bundle_cap` when your bundle lines are faithful keyword lists that absorb
-more memories than the default assumes (3–5); the whole-file byte threshold stays fixed
-either way. Both files are deliberately non-`.md` so they stay out of memory scans and
-recall.
+more memories than the default assumes (3–5); that does not move the whole-file byte
+threshold. Raise `index_bytes` when the index is over the threshold but its lines are already
+faithful keyword lists, with nothing left to condense. It buys headroom, not a fix for an index
+that keeps growing: Claude Code loads only the
+[first 25KB or 200 lines](https://code.claude.com/docs/en/memory) of `MEMORY.md`, whichever
+comes first, so a value above 24000 is rounded down to 24000 and lint says so. Both files are
+deliberately non-`.md` so they stay out of memory scans and recall.
 
 ## Sandbox behavior
 
